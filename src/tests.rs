@@ -1,0 +1,442 @@
+use super::*;
+use ndarray::{Array2, array};
+
+fn rgb_fill(height: usize, width: usize, channels: [u8; 3]) -> Array3<u8> {
+    Array3::from_shape_fn((height, width, 3), |(_y, _x, c)| channels[c])
+}
+
+fn gradient_u8(height: usize, width: usize) -> Array3<u8> {
+    Array3::from_shape_fn((height, width, 3), |(y, x, c)| {
+        (y * width + x) as u8 + c as u8
+    })
+}
+
+fn single_pixel(value: f32) -> ImageArray {
+    ImageArray::from(Array3::from_shape_vec((1, 1, 3), vec![value; 3]).unwrap())
+}
+
+fn pixel(img: &ImageArray) -> [f32; 3] {
+    let array: Array3<f32> = img.clone().into();
+    [array[[0, 0, 0]], array[[0, 0, 1]], array[[0, 0, 2]]]
+}
+
+fn assert_close(actual: f32, expected: f32, tolerance: f32) {
+    assert!(
+        (actual - expected).abs() < tolerance,
+        "expected {expected}, got {actual}"
+    );
+}
+
+fn mean_abs_diff(a: &Array3<u8>, b: &Array3<u8>) -> f32 {
+    let total: f32 = a
+        .iter()
+        .zip(b.iter())
+        .map(|(x, y)| (*x as f32 - *y as f32).abs())
+        .sum();
+    total / a.len() as f32
+}
+
+#[test]
+fn rgb2yuv_maps_red_to_known_components() {
+    let yuv = rgb2yuv(&rgb_fill(1, 1, [255, 0, 0]));
+    assert_close(yuv[[0, 0, 0]], 76.245, 1e-3);
+    assert_close(yuv[[0, 0, 1]], 84.905, 1e-3);
+    assert_close(yuv[[0, 0, 2]], 255.5, 1e-3);
+}
+
+#[test]
+fn rgb2yuv_maps_gray_to_neutral_chroma() {
+    let yuv = rgb2yuv(&rgb_fill(2, 2, [128, 128, 128]));
+    for channel in 0..3 {
+        assert_close(yuv[[0, 0, channel]], 128., 1e-3);
+    }
+}
+
+#[test]
+fn rgb2yuv_maps_black_and_white_to_luma_extremes() {
+    let black = rgb2yuv(&rgb_fill(1, 1, [0, 0, 0]));
+    let white = rgb2yuv(&rgb_fill(1, 1, [255, 255, 255]));
+    assert_close(black[[0, 0, 0]], 0., 1e-3);
+    assert_close(white[[0, 0, 0]], 255., 1e-3);
+    for channel in 1..3 {
+        assert_close(black[[0, 0, channel]], 128., 1e-3);
+        assert_close(white[[0, 0, channel]], 128., 1e-3);
+    }
+}
+
+#[test]
+fn yuv2rgb_maps_neutral_yuv_to_mid_gray() {
+    let yuv = Array3::from_shape_fn((1, 1, 3), |_| 128.0_f32);
+    let rgb = yuv2rgb(&yuv);
+    for channel in 0..3 {
+        assert_eq!(rgb[[0, 0, channel]], 128.0);
+    }
+}
+
+#[test]
+fn yuv2rgb_round_trips_rgb_within_tolerance() {
+    let rgb = rgb_fill(1, 1, [100, 150, 200]);
+    let round_trip = yuv2rgb(&rgb2yuv(&rgb));
+    assert_close(round_trip[[0, 0, 0]], 100., 0.5);
+    assert_close(round_trip[[0, 0, 1]], 150., 0.5);
+    assert_close(round_trip[[0, 0, 2]], 200., 0.5);
+}
+
+#[test]
+fn yuv2rgb_preserves_input_shape() {
+    let yuv = Array3::from_shape_fn((4, 3, 3), |(y, x, c)| (y * 3 + x + c) as f32);
+    assert_eq!(yuv2rgb(&yuv).shape(), yuv.shape());
+}
+
+#[test]
+fn error_variants_render_readable_messages() {
+    assert_eq!(
+        ImgDestroyError::BufferTooSmallError.to_string(),
+        "Buffer too small!"
+    );
+    assert_eq!(
+        ImgDestroyError::MemoryLayoutError.to_string(),
+        "Cannot obtain array slice, nonstandard memory layout"
+    );
+    assert_eq!(
+        ImgDestroyError::ShapeError.to_string(),
+        "Cannot convert vector to array, wrong shape"
+    );
+}
+
+#[test]
+fn plane2array_maps_row_major_pixels() {
+    let img = image::GrayImage::from_raw(3, 2, vec![1, 2, 3, 4, 5, 6]).unwrap();
+    let plane = plane2array(img).unwrap();
+    assert_eq!(plane.shape(), &[2, 3]);
+    assert_eq!(
+        plane.iter().copied().collect::<Vec<u8>>(),
+        vec![1, 2, 3, 4, 5, 6]
+    );
+}
+
+#[test]
+fn plane_round_trip_preserves_pixels() {
+    let img = image::GrayImage::from_raw(3, 2, vec![1, 2, 3, 4, 5, 6]).unwrap();
+    let restored = plane2img(&plane2array(img).unwrap().view()).unwrap();
+    assert_eq!(
+        restored.into_raw(),
+        image::GrayImage::from_raw(3, 2, vec![1, 2, 3, 4, 5, 6])
+            .unwrap()
+            .into_raw()
+    );
+}
+
+#[test]
+fn simple_subsample_averages_two_by_two_blocks() {
+    let mat = array![
+        [1., 2., 3., 4.],
+        [5., 6., 7., 8.],
+        [9., 10., 11., 12.],
+        [13., 14., 15., 16.]
+    ];
+    let subsampled = simple_subsample(&mat.view(), 2);
+    assert_eq!(subsampled, array![[3.5, 5.5], [11.5, 13.5]]);
+}
+
+#[test]
+fn simple_unsubsample_replicates_samples_by_factor() {
+    let mat = array![[1., 2.], [3., 4.]];
+    let upsampled = simple_unsubsample(&mat.view(), 2);
+    assert_eq!(
+        upsampled,
+        array![
+            [1., 1., 2., 2.],
+            [1., 1., 2., 2.],
+            [3., 3., 4., 4.],
+            [3., 3., 4., 4.]
+        ]
+    );
+}
+
+#[test]
+fn subsample_round_trip_preserves_constant_planes() {
+    let mat = Array2::from_shape_fn((4, 4), |_| 7.5_f32);
+    let restored = simple_unsubsample(&simple_subsample(&mat.view(), 2).view(), 2);
+    assert_eq!(restored.shape(), mat.shape());
+    assert_eq!(restored, mat);
+}
+
+#[test]
+fn image_array_new_creates_zeroed_rgb_planes() {
+    let array: Array3<f32> = ImageArray::new(3, 5).into();
+    assert_eq!(array.shape(), &[3, 5, 3]);
+    assert!(array.iter().all(|&v| v == 0.0));
+}
+
+#[test]
+fn image_array_from_u8_array_preserves_values() {
+    let rgb = rgb_fill(2, 2, [10, 20, 30]);
+    let array = Array3::<u8>::from(ImageArray::from(rgb.clone()));
+    assert_eq!(array, rgb);
+}
+
+#[test]
+fn array3_u8_conversion_clamps_and_truncates() {
+    let img =
+        ImageArray::from(Array3::from_shape_vec((1, 1, 3), vec![-10.0, 127.9, 300.7]).unwrap());
+    let array = Array3::<u8>::from(img);
+    assert_eq!(array[[0, 0, 0]], 0);
+    assert_eq!(array[[0, 0, 1]], 127);
+    assert_eq!(array[[0, 0, 2]], 255);
+}
+
+#[test]
+fn dynamic_image_conversion_preserves_rgb_pixels() {
+    let mut rgb = image::RgbImage::new(2, 2);
+    rgb.put_pixel(0, 0, image::Rgb([10, 20, 30]));
+    rgb.put_pixel(1, 0, image::Rgb([40, 50, 60]));
+    rgb.put_pixel(0, 1, image::Rgb([70, 80, 90]));
+    rgb.put_pixel(1, 1, image::Rgb([100, 110, 120]));
+    let array = Array3::<f32>::from(ImageArray::from(image::DynamicImage::ImageRgb8(rgb)));
+    assert_eq!(array.shape(), &[2, 2, 3]);
+    assert_eq!(array[[0, 0, 0]], 10.0);
+    assert_eq!(array[[0, 1, 0]], 40.0);
+    assert_eq!(array[[1, 0, 0]], 70.0);
+    assert_eq!(array[[1, 1, 2]], 120.0);
+}
+
+#[test]
+fn rgb_image_conversion_round_trips_pixels() {
+    let mut rgb = image::RgbImage::new(2, 2);
+    rgb.put_pixel(0, 0, image::Rgb([1, 2, 3]));
+    rgb.put_pixel(1, 1, image::Rgb([4, 5, 6]));
+    let restored = image::RgbImage::from(ImageArray::from(image::DynamicImage::ImageRgb8(rgb)));
+    assert_eq!(restored.width(), 2);
+    assert_eq!(restored.height(), 2);
+    assert_eq!(restored.get_pixel(0, 0), &image::Rgb([1, 2, 3]));
+    assert_eq!(restored.get_pixel(1, 1), &image::Rgb([4, 5, 6]));
+}
+
+#[test]
+fn sharpen_keeps_constant_images_unchanged() {
+    let img = ImageArray::from(rgb_fill(4, 5, [100, 100, 100]));
+    assert_eq!(img.clone().sharpen(), img);
+}
+
+#[test]
+fn sharpen_boosts_center_and_flattens_edges() {
+    let mut data = vec![10_u8; 27];
+    data[12] = 20;
+    let sharpened = ImageArray::from(Array3::from_shape_vec((3, 3, 3), data).unwrap()).sharpen();
+    let array = Array3::<f32>::from(sharpened);
+    assert_eq!(array[[1, 1, 0]], 60.0);
+    assert_eq!(array[[0, 0, 0]], 10.0);
+    assert_eq!(array[[0, 1, 0]], 0.0);
+}
+
+#[test]
+fn sharpen_preserves_dimensions_of_small_images() {
+    let img = ImageArray::from(rgb_fill(2, 2, [100, 100, 100]));
+    let sharpened = img.clone().sharpen();
+    assert_eq!(Array3::<f32>::from(sharpened.clone()).shape(), &[2, 2, 3]);
+    assert_eq!(sharpened, img);
+}
+
+#[test]
+fn reduce_color_with_zero_factor_is_identity() {
+    let img = ImageArray::from(gradient_u8(3, 4));
+    assert_eq!(img.clone().reduce_color(0), img);
+}
+
+#[test]
+fn reduce_color_quantizes_to_power_of_two_steps() {
+    assert_eq!(pixel(&single_pixel(11.0).reduce_color(1))[0], 12.0);
+    assert_eq!(pixel(&single_pixel(10.0).reduce_color(1))[0], 10.0);
+    assert_eq!(pixel(&single_pixel(100.0).reduce_color(3))[0], 104.0);
+}
+
+#[test]
+fn reduce_color_with_max_factor_collapses_midtones() {
+    assert_eq!(pixel(&single_pixel(127.0).reduce_color(8))[0], 0.0);
+    assert_eq!(pixel(&single_pixel(128.0).reduce_color(8))[0], 255.0);
+}
+
+#[test]
+fn reduce_color_treats_oversized_factors_like_the_maximum() {
+    let img = ImageArray::from(gradient_u8(3, 4));
+    assert_eq!(img.clone().reduce_color(9), img.reduce_color(8));
+}
+
+#[test]
+fn blowout_with_zero_factors_is_identity() {
+    let img = ImageArray::from(gradient_u8(3, 4));
+    assert_eq!(img.clone().blowout(0, 0), img);
+}
+
+#[test]
+fn blowout_keeps_neutral_gray_stable() {
+    let img = ImageArray::from(rgb_fill(2, 2, [128, 128, 128]));
+    assert_eq!(img.clone().blowout(4, 4), img);
+}
+
+#[test]
+fn blowout_darkens_saturated_red_luma() {
+    let array = Array3::<u8>::from(ImageArray::from(rgb_fill(1, 1, [255, 0, 0])).blowout(2, 0));
+    assert_eq!(array[[0, 0, 0]], 203);
+    assert_eq!(array[[0, 0, 1]], 0);
+    assert_eq!(array[[0, 0, 2]], 0);
+}
+
+#[test]
+fn blowout_mutes_saturated_red_chroma() {
+    let array = Array3::<u8>::from(ImageArray::from(rgb_fill(1, 1, [255, 0, 0])).blowout(0, 1));
+    assert_eq!(array[[0, 0, 0]], 184);
+    assert_eq!(array[[0, 0, 1]], 30);
+    assert_eq!(array[[0, 0, 2]], 30);
+}
+
+#[test]
+fn chroma_aberrate_with_zero_coords_is_identity() {
+    let img = ImageArray::from(gradient_u8(3, 4));
+    let coords = AberrationCoords::new(0, 0, 0, 0, 0, 0);
+    assert_eq!(img.clone().chroma_aberrate(coords), img);
+}
+
+#[test]
+fn chroma_aberrate_compression_overlays_only_target_channel() {
+    let img = ImageArray::from(gradient_u8(4, 4));
+    let coords = AberrationCoords::new(1, 0, 0, 0, 0, 1);
+    let original = Array3::<u8>::from(img.clone());
+    let result = Array3::<u8>::from(img.chroma_aberrate(coords));
+    assert_eq!(result.shape(), &[4, 4, 3]);
+    assert_eq!(result.slice(s![.., 0, 0]), original.slice(s![.., 0, 0]));
+    for channel in 1..3 {
+        assert_eq!(
+            result.slice(s![.., .., channel]),
+            original.slice(s![.., .., channel])
+        );
+    }
+    assert_ne!(result.slice(s![.., .., 0]), original.slice(s![.., .., 0]));
+}
+
+#[test]
+fn chroma_aberrate_expansion_resamples_only_target_channel() {
+    let img = ImageArray::from(gradient_u8(4, 4));
+    let coords = AberrationCoords::new(0, 0, 0, 1, 0, 0);
+    let original = Array3::<u8>::from(img.clone());
+    let result = Array3::<u8>::from(img.chroma_aberrate(coords));
+    assert_eq!(result.shape(), &[4, 4, 3]);
+    for channel in 1..3 {
+        assert_eq!(
+            result.slice(s![.., .., channel]),
+            original.slice(s![.., .., channel])
+        );
+    }
+    assert_ne!(result.slice(s![.., .., 0]), original.slice(s![.., .., 0]));
+}
+
+#[test]
+fn chroma_aberrate_clamps_extreme_coords_without_panicking() {
+    let img = ImageArray::from(gradient_u8(4, 4));
+    let coords = AberrationCoords::new(999, 999, 5, 999, 999, 7);
+    let result = Array3::<u8>::from(img.chroma_aberrate(coords));
+    assert_eq!(result.shape(), &[4, 4, 3]);
+}
+
+#[test]
+fn compressor_preserves_dimensions_for_small_images() {
+    for (height, width) in [(1_usize, 1_usize), (7, 5), (10, 10)] {
+        let compressed =
+            ImageCompressor::from_rgb(rgb_fill(height, width, [128, 64, 200])).compress(Some(50));
+        let array = Array3::<u8>::from(compressed);
+        assert_eq!(array.shape(), &[height, width, 3]);
+    }
+}
+
+#[test]
+fn compressor_compresses_constant_gray_losslessly() {
+    let compressed =
+        ImageCompressor::from_rgb(rgb_fill(16, 16, [128, 128, 128])).compress(Some(50));
+    let array = Array3::<u8>::from(compressed);
+    assert!(array.iter().all(|&v| v == 128));
+}
+
+#[test]
+fn compressor_treats_out_of_range_qualities_identically() {
+    let rgb = gradient_u8(8, 8);
+    let clamped_low = ImageCompressor::from_rgb(rgb.clone()).compress(Some(0));
+    let minimum = ImageCompressor::from_rgb(rgb.clone()).compress(Some(1));
+    let clamped_high = ImageCompressor::from_rgb(rgb.clone()).compress(Some(200));
+    let maximum = ImageCompressor::from_rgb(rgb).compress(Some(100));
+    assert_eq!(clamped_low, minimum);
+    assert_eq!(clamped_high, maximum);
+}
+
+#[test]
+fn compressor_defaults_to_quality_fifty() {
+    let rgb = gradient_u8(8, 8);
+    assert_eq!(
+        ImageCompressor::from_rgb(rgb.clone()).compress(None),
+        ImageCompressor::from_rgb(rgb).compress(Some(50))
+    );
+}
+
+#[test]
+fn compressor_high_quality_stays_closer_to_original() {
+    let rgb = gradient_u8(8, 8);
+    let high = Array3::<u8>::from(ImageCompressor::from_rgb(rgb.clone()).compress(Some(100)));
+    let low = Array3::<u8>::from(ImageCompressor::from_rgb(rgb.clone()).compress(Some(1)));
+    assert!(mean_abs_diff(&high, &rgb) < mean_abs_diff(&low, &rgb));
+}
+
+#[test]
+fn compressor_equality_tracks_image_content() {
+    let same = ImageCompressor::from_rgb(rgb_fill(4, 4, [90, 130, 40]));
+    let identical = ImageCompressor::from_rgb(rgb_fill(4, 4, [90, 130, 40]));
+    let different = ImageCompressor::from_rgb(rgb_fill(4, 4, [91, 130, 40]));
+    assert_eq!(same, identical);
+    assert_ne!(same, different);
+}
+
+#[test]
+fn repeat_compression_with_zero_passes_is_identity() {
+    let img = ImageArray::from(gradient_u8(3, 4));
+    assert_eq!(img.clone().repeat_compression(0), img);
+}
+
+#[test]
+fn repeat_compression_single_pass_matches_quality_fifty() {
+    let rgb = gradient_u8(8, 8);
+    let expected = ImageArray::from(Array3::<f32>::from(
+        ImageCompressor::from_rgb(rgb.clone()).compress(Some(50)),
+    ));
+    assert_eq!(ImageArray::from(rgb).repeat_compression(1), expected);
+}
+
+#[test]
+fn repeat_compression_clamps_pass_count() {
+    let rgb = gradient_u8(8, 8);
+    assert_eq!(
+        ImageArray::from(rgb.clone()).repeat_compression(200),
+        ImageArray::from(rgb).repeat_compression(50)
+    );
+}
+
+#[test]
+fn compressor_conversions_preserve_content() {
+    let compressor = ImageCompressor::from_rgb(gradient_u8(4, 4));
+    let direct = Array3::<u8>::from(compressor.clone());
+    let converted = Array3::<u8>::from(ImageArray::from(compressor));
+    assert_eq!(converted, direct);
+}
+
+#[test]
+fn image_array_compress_preserves_constant_gray() {
+    let img = ImageArray::from(rgb_fill(16, 16, [128, 128, 128]));
+    let array = Array3::<u8>::from(img.compress(Some(50)));
+    assert_eq!(array.shape(), &[16, 16, 3]);
+    assert!(array.iter().all(|&v| v == 128));
+}
+
+#[test]
+fn image_compressor_from_image_array_matches_direct_construction() {
+    let rgb = gradient_u8(8, 8);
+    let via_array = ImageCompressor::from(ImageArray::from(rgb.clone()));
+    assert_eq!(via_array, ImageCompressor::from_rgb(rgb));
+}
