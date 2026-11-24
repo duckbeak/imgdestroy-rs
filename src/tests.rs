@@ -7,7 +7,7 @@ fn rgb_fill(height: usize, width: usize, channels: [u8; 3]) -> Array3<u8> {
 
 fn gradient_u8(height: usize, width: usize) -> Array3<u8> {
     Array3::from_shape_fn((height, width, 3), |(y, x, c)| {
-        (y * width + x) as u8 + c as u8
+        ((y * width + x + c) % 256) as u8
     })
 }
 
@@ -439,4 +439,36 @@ fn image_compressor_from_image_array_matches_direct_construction() {
     let rgb = gradient_u8(8, 8);
     let via_array = ImageCompressor::from(ImageArray::from(rgb.clone()));
     assert_eq!(via_array, ImageCompressor::from_rgb(rgb));
+}
+
+#[test]
+fn compressor_preserves_dimensions_for_odd_sizes() {
+    for (height, width) in [(451usize, 801), (801, 451), (451, 817), (451, 809), (800, 801)] {
+        let compressed = ImageCompressor::from_rgb(gradient_u8(height, width)).compress(Some(50));
+        let array = Array3::<u8>::from(compressed);
+        assert_eq!(
+            array.shape(),
+            &[height, width, 3],
+            "compressor changed dimensions for {height}x{width}"
+        );
+    }
+}
+
+#[test]
+fn destroy_pipeline_preserves_dimensions_for_odd_sizes() {
+    for (height, width) in [(451usize, 801), (801, 451), (451, 817)] {
+        let destroyed = ImageArray::from(gradient_u8(height, width))
+            .reduce_color(3)
+            .chroma_aberrate(AberrationCoords::new(20, 20, 0, 20, 20, 2))
+            .sharpen()
+            .repeat_compression(3)
+            .blowout(2, 2)
+            .sharpen();
+        let array = Array3::<u8>::from(destroyed);
+        assert_eq!(
+            array.shape(),
+            &[height, width, 3],
+            "pipeline changed dimensions for {height}x{width}"
+        );
+    }
 }
