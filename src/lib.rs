@@ -2,13 +2,14 @@
 //! destruction effects.
 
 mod compress;
+mod effect_parser;
 mod effects;
 mod image_array;
 
 use ndarray::{Zip, prelude::*};
 
 pub use crate::effects::{Effect, EffectParserError};
-pub use crate::image_array::{ImageArray, ImgDestroyError, AberrationCoords};
+pub use crate::image_array::{AberrationCoords, ImageArray, ImgDestroyError};
 
 /// Converts an RGB image (H x W x 3) to YUV with BT.601 coefficients.
 fn rgb2yuv(rgb: &Array3<u8>) -> Array3<f32> {
