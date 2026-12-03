@@ -26,7 +26,7 @@ const BASE_CHROMA_Q: [[u16; 8]; 8] = [
     [99, 99, 99, 99, 99, 99, 99, 99],
 ];
 
-fn simple_subsample(mat: &ArrayView2<f32>, factor: usize) -> Array2<f32> {
+pub fn simple_subsample(mat: &ArrayView2<f32>, factor: usize) -> Array2<f32> {
     let mat = mat
         .conv(
             &array![[0.25, 0.25], [0.25, 0.25]],
@@ -41,7 +41,7 @@ fn simple_subsample(mat: &ArrayView2<f32>, factor: usize) -> Array2<f32> {
     mat.slice_move(s![..;factor, ..;factor])
 }
 
-fn simple_unsubsample(img: &ArrayView2<f32>, factor: usize) -> Array2<f32> {
+pub fn simple_unsubsample(img: &ArrayView2<f32>, factor: usize) -> Array2<f32> {
     Array2::<f32>::from_shape_fn(img.raw_dim() * factor, |(i, j)| {
         img.get((i / factor, j / factor)).copied().unwrap_or(0.0)
     })

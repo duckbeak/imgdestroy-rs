@@ -6,6 +6,9 @@ mod effect_parser;
 mod effects;
 mod image_array;
 
+#[cfg(test)]
+mod tests;
+
 use ndarray::{Zip, prelude::*};
 
 pub use crate::effect_parser::{gen_effectlist, parse_chain};

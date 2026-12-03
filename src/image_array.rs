@@ -25,7 +25,7 @@ impl std::fmt::Display for ImgDestroyError {
 
 impl std::error::Error for ImgDestroyError {}
 
-fn plane2array(img: image::GrayImage) -> Result<Array2<u8>, ImgDestroyError> {
+pub fn plane2array(img: image::GrayImage) -> Result<Array2<u8>, ImgDestroyError> {
     Array2::from_shape_vec(
         (img.height() as usize, img.width() as usize),
         img.into_raw(),
@@ -33,7 +33,7 @@ fn plane2array(img: image::GrayImage) -> Result<Array2<u8>, ImgDestroyError> {
     .map_err(|_e| ImgDestroyError::ShapeError)
 }
 
-fn plane2img(array: &ArrayView2<u8>) -> Result<image::GrayImage, ImgDestroyError> {
+pub fn plane2img(array: &ArrayView2<u8>) -> Result<image::GrayImage, ImgDestroyError> {
     let array = array.as_standard_layout();
     match array.as_slice() {
         Some(slice) => {
