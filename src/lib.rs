@@ -585,3 +585,6 @@ impl From<ImageArray> for ImageCompressor {
         ImageCompressor::from_rgb(image)
     }
 }
+
+#[cfg(test)]
+mod tests;
