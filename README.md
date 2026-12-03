@@ -56,7 +56,7 @@ Chains must not contain empty segments.
 | `compress` | `[quality=<u8>]` | One JPEG-like compression pass (default 50, clamped to 1-100) |
 | `repeat_compress` | `passes=<u8>` | Compress `passes` times, quality ramping from 50 down to 1 (capped at 50 passes) |
 | `blowout` | `luma=<u8>,chroma=<u8>` | Amplify luma contrast and chroma saturation; 0 leaves that component unchanged |
-| `chroma_aberrate` | `[compress_x=<u32>,compress_y=<u32>,compress_channel=<usize>,expand_x=<u32>,expand_y=<u32>,expand_channel=<usize>]` (all default 0) | Simulate lens chromatic aberration: shrink one channel toward the center (`compress_*`) and enlarge another (`expand_*`); channels are 0 red, 1 green, 2 blue |
+| `chroma_aberrate` | `[compress_x=<u32>,compress_y=<u32>,compress_channel=<usize>, expand_x=<u32>,expand_y=<u32>,expand_channel=<usize>]` (all default 0) | Simulate lens chromatic aberration: shrink one channel toward the center (`compress_*`) and enlarge another (`expand_*`); channels are 0 red, 1 green, 2 blue |
 
 Blowout amounts work like strengths: 0 leaves the image alone, larger
 values push the image harder toward blown highlights and saturated colors.
