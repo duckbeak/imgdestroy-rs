@@ -1,3 +1,5 @@
+use log::info;
+
 use crate::image_array::{AberrationCoords, ImageArray};
 
 /// Effects that can be applied to an image
@@ -14,6 +16,7 @@ pub enum Effect {
 
 impl Effect {
     pub fn apply(self, img: ImageArray) -> ImageArray {
+        info!("Applying effect: {self:?}");
         match self {
             Effect::ReduceColor(factor) => img.reduce_color(factor),
             Effect::Sharpen => img.sharpen(),
@@ -58,7 +61,9 @@ impl std::fmt::Display for EffectParserError {
 impl std::error::Error for EffectParserError {}
 
 impl ImageArray {
-    pub fn apply_effects(self, effects: impl Iterator<Item = Effect>) -> Self {
-        effects.fold(self, |acc_img, effect| effect.apply(acc_img))
+    pub fn apply_effects(self, effects: impl IntoIterator<Item = Effect>) -> Self {
+        effects
+            .into_iter()
+            .fold(self, |acc_img, effect| effect.apply(acc_img))
     }
 }

@@ -1,34 +1,45 @@
-use clap::Parser;
+use std::{path::PathBuf, process::exit, str::FromStr};
 
-use imgdestroy_rs::ImageArray;
+use clap::Parser;
+use log::info;
+
+use imgdestroy_rs::{Effect, ImageArray, gen_effectlist};
+
+fn effect_help() -> String {
+    format!(
+        "Effects: {} \nArguments are positional or key=value; repeat -e or use ';' in one value.",
+        gen_effectlist()
+    )
+}
 
 #[derive(Parser)]
 #[command(
     version,
     about,
     long_about = None,
-    after_help = "Log verbosity: -v debug, -vv trace; RUST_LOG overrides (e.g. RUST_LOG=warn to quiet)."
+    after_help = format!("{}\n\nLog verbosity: -v debug, -vv trace; RUST_LOG overrides (e.g. RUST_LOG=warn to quiet).", effect_help())
 )]
 struct Args {
     #[arg(value_name = "FILE")]
-    in_path: String,
+    in_path: PathBuf,
     #[arg(short, long, value_name = "PATH", default_value_t = String::from("./out.png"))]
     out_path: String,
 
-    #[arg(short, long, default_value_t = 2)]
-    passes: u8,
-    #[arg(short='r', long, value_parser = clap::value_parser!(u8).range(..=8))]
-    color_reduction: Option<u8>,
-    #[arg(short, long)]
-    chroma_blowout: Option<u8>,
-    #[arg(short, long)]
-    luma_blowout: Option<u8>,
-
-    #[arg(long)]
-    nosharpen: bool,
+    #[arg(short, long, value_delimiter = ';', help = "effect (chain) to apply")]
+    effect: Vec<String>,
 
     #[arg(short, long, action = clap::ArgAction::Count)]
     verbosity: u8,
+}
+
+fn default_chain() -> Vec<Effect> {
+    vec![
+        Effect::ReduceColor(3),
+        Effect::Sharpen,
+        Effect::RepeatCompress(2),
+        Effect::Blowout { luma: 1, chroma: 2 },
+        Effect::Sharpen,
+    ]
 }
 
 fn main() {
@@ -43,29 +54,35 @@ fn main() {
     ))
     .init();
 
-    let sharpen_or = |img: ImageArray| {
-        if !args.nosharpen { img.sharpen() } else { img }
-    };
-    let reduce_or = |img: ImageArray| {
-        if let Some(cr) = args.color_reduction {
-            img.reduce_color(cr)
-        } else {
-            img
+    let effects: Vec<_> = match args.effect.len() {
+        0 => {
+            let chain = default_chain();
+            info!("Using default chain: {chain:?}");
+            chain
         }
+        _ => args
+            .effect
+            .iter()
+            .map(|s| {
+                Effect::from_str(s).unwrap_or_else(|e| {
+                    eprintln!("Failed to parse effect string {s}: {e}");
+                    exit(1)
+                })
+            })
+            .collect(),
     };
 
     let img: ImageArray = image::open(&args.in_path)
-        .expect("Could not read image")
+        .unwrap_or_else(|e| {
+            eprintln!("Failed to open image {}: {e}", args.in_path.display());
+            exit(2)
+        })
         .into();
 
-    image::RgbImage::from(sharpen_or(
-        sharpen_or(reduce_or(img))
-            .repeat_compression(args.passes)
-            .blowout(
-                args.luma_blowout.unwrap_or_default(),
-                args.chroma_blowout.unwrap_or_default(),
-            ),
-    ))
-    .save(args.out_path)
-    .expect("Failed to save image");
+    image::RgbImage::from(img.apply_effects(effects))
+        .save(args.out_path)
+        .unwrap_or_else(|e| {
+            eprintln!("Failed to save image: {e}");
+            exit(3)
+        })
 }

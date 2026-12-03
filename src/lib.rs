@@ -8,6 +8,7 @@ mod image_array;
 
 use ndarray::{Zip, prelude::*};
 
+pub use crate::effect_parser::gen_effectlist;
 pub use crate::effects::{Effect, EffectParserError};
 pub use crate::image_array::{AberrationCoords, ImageArray, ImgDestroyError};
 

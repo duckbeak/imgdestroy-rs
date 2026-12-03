@@ -350,3 +350,15 @@ impl FromStr for Effect {
             })
     }
 }
+
+pub fn parse_chain(chain: &str) -> Result<Vec<Effect>, EffectParserError> {
+    chain.split(';').map(Effect::from_str).collect()
+}
+
+pub fn gen_effectlist() -> String {
+    EFFECT_SPECS
+        .iter()
+        .map(|spec| format!("{}: {}", spec.name, spec.usage_str()))
+        .reduce(|acc, s| acc + ", " + &s)
+        .unwrap_or("no effects defined".to_string())
+}
