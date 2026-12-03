@@ -443,7 +443,13 @@ fn image_compressor_from_image_array_matches_direct_construction() {
 
 #[test]
 fn compressor_preserves_dimensions_for_odd_sizes() {
-    for (height, width) in [(451usize, 801), (801, 451), (451, 817), (451, 809), (800, 801)] {
+    for (height, width) in [
+        (451usize, 801),
+        (801, 451),
+        (451, 817),
+        (451, 809),
+        (800, 801),
+    ] {
         let compressed = ImageCompressor::from_rgb(gradient_u8(height, width)).compress(Some(50));
         let array = Array3::<u8>::from(compressed);
         assert_eq!(
