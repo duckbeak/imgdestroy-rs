@@ -1,7 +1,9 @@
 [package]
 name = "imgdestroy-rs"
+description = "Image degradation tool and library"
 version = "0.1.0"
 edition = "2024"
+license = "MIT"
 
 [dependencies]
 clap = { version = "4.6.7", features = ["derive"] }
