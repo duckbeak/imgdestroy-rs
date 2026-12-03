@@ -1,9 +1,9 @@
-use std::{path::PathBuf, process::exit, str::FromStr};
+use std::{path::PathBuf, process::exit};
 
 use clap::Parser;
 use log::info;
 
-use imgdestroy_rs::{Effect, ImageArray, gen_effectlist};
+use imgdestroy_rs::{Effect, ImageArray, gen_effectlist, parse_chain};
 
 fn effect_help() -> String {
     format!(
@@ -25,7 +25,7 @@ struct Args {
     #[arg(short, long, value_name = "PATH", default_value_t = String::from("./out.png"))]
     out_path: String,
 
-    #[arg(short, long, value_delimiter = ';', help = "effect (chain) to apply")]
+    #[arg(short, long, help = "effect (chain) to apply")]
     effect: Vec<String>,
 
     #[arg(short, long, action = clap::ArgAction::Count)]
@@ -63,8 +63,8 @@ fn main() {
         _ => args
             .effect
             .iter()
-            .map(|s| {
-                Effect::from_str(s).unwrap_or_else(|e| {
+            .flat_map(|s| {
+                parse_chain(s).unwrap_or_else(|e| {
                     eprintln!("Failed to parse effect string {s}: {e}");
                     exit(1)
                 })

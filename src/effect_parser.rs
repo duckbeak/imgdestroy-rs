@@ -352,7 +352,17 @@ impl FromStr for Effect {
 }
 
 pub fn parse_chain(chain: &str) -> Result<Vec<Effect>, EffectParserError> {
-    chain.split(';').map(Effect::from_str).collect()
+    chain
+        .split(';')
+        .enumerate()
+        .map(|(idx, seg)| {
+            if seg.trim().is_empty() {
+                Err(EffectParserError::ChainError { position: idx })
+            } else {
+                Effect::from_str(seg)
+            }
+        })
+        .collect()
 }
 
 pub fn gen_effectlist() -> String {

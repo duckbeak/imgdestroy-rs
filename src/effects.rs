@@ -37,6 +37,9 @@ pub enum EffectParserError {
         args: String,
         expected: String,
     },
+    ChainError {
+        position: usize,
+    },
 }
 
 impl std::fmt::Display for EffectParserError {
@@ -53,6 +56,9 @@ impl std::fmt::Display for EffectParserError {
                     f,
                     "Arguments to {name} bad, got: `{args}`, expects: {expected}"
                 )
+            }
+            Self::ChainError { position } => {
+                write!(f, "Empty effect at chain position {position}!")
             }
         }
     }
