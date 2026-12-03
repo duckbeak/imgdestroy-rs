@@ -6,11 +6,17 @@ use crate::image_array::{AberrationCoords, ImageArray};
 #[non_exhaustive]
 #[derive(Debug, PartialEq)]
 pub enum Effect {
+    /// posterize
     ReduceColor(u8),
+    /// unsharp mask
     Sharpen,
+    /// one JPEG-like compression at specified quality level
     Compress(u8),
+    /// specified number of compression passes, quality ramping down 50 -> 1
     RepeatCompress(u8),
+    /// increase luma and chroma saturation by factor
     Blowout { luma: u8, chroma: u8 },
+    /// expand or contract colour channel by a number of pixels
     ChromaAberrate(AberrationCoords),
 }
 
@@ -67,6 +73,7 @@ impl std::fmt::Display for EffectParserError {
 impl std::error::Error for EffectParserError {}
 
 impl ImageArray {
+    /// Applies effects to ImageArray from left to right
     pub fn apply_effects(self, effects: impl IntoIterator<Item = Effect>) -> Self {
         effects
             .into_iter()

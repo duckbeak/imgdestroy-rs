@@ -351,6 +351,10 @@ impl FromStr for Effect {
     }
 }
 
+/// Parses an effect chain like `"sharpen;compress:50"` into effects, left to right.
+///
+/// Segments are split on `;` and parsed individually.
+/// Empty and whitespace-only segments are rejected.
 pub fn parse_chain(chain: &str) -> Result<Vec<Effect>, EffectParserError> {
     chain
         .split(';')
@@ -365,6 +369,8 @@ pub fn parse_chain(chain: &str) -> Result<Vec<Effect>, EffectParserError> {
         .collect()
 }
 
+/// Generate list of currently available effects.
+/// Lists names and parameter specifications.
 pub fn gen_effectlist() -> String {
     EFFECT_SPECS
         .iter()
