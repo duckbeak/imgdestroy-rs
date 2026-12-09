@@ -1,10 +1,12 @@
+use std::borrow::Borrow;
+
 use log::info;
 
 use crate::image_array::{AberrationCoords, ImageArray};
 
 /// Effects that can be applied to an image
 #[non_exhaustive]
-#[derive(Debug, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum Effect {
     /// posterize
     ReduceColor(u8),
@@ -21,15 +23,15 @@ pub enum Effect {
 }
 
 impl Effect {
-    pub fn apply(self, img: ImageArray) -> ImageArray {
+    pub fn apply(&self, img: ImageArray) -> ImageArray {
         info!("Applying effect: {self:?}");
         match self {
-            Effect::ReduceColor(factor) => img.reduce_color(factor),
+            Effect::ReduceColor(factor) => img.reduce_color(*factor),
             Effect::Sharpen => img.sharpen(),
-            Effect::Compress(quality) => img.compress(Some(quality)),
-            Effect::RepeatCompress(passes) => img.repeat_compression(passes),
-            Effect::Blowout { luma, chroma } => img.blowout(luma, chroma),
-            Effect::ChromaAberrate(aberration_coords) => img.chroma_aberrate(aberration_coords),
+            Effect::Compress(quality) => img.compress(Some(*quality)),
+            Effect::RepeatCompress(passes) => img.repeat_compression(*passes),
+            Effect::Blowout { luma, chroma } => img.blowout(*luma, *chroma),
+            Effect::ChromaAberrate(aberration_coords) => img.chroma_aberrate(*aberration_coords),
         }
     }
 }
@@ -74,9 +76,13 @@ impl std::error::Error for EffectParserError {}
 
 impl ImageArray {
     /// Applies effects to ImageArray from left to right
-    pub fn apply_effects(self, effects: impl IntoIterator<Item = Effect>) -> Self {
+    pub fn apply_effects<I>(self, effects: I) -> Self
+    where
+        I: IntoIterator,
+        I::Item: Borrow<Effect>,
+    {
         effects
             .into_iter()
-            .fold(self, |acc_img, effect| effect.apply(acc_img))
+            .fold(self, |acc_img, effect| effect.borrow().apply(acc_img))
     }
 }

@@ -28,6 +28,9 @@ struct Args {
     #[arg(short, long, help = "effect (chain) to apply")]
     effect: Vec<String>,
 
+    #[arg(short, long, help = "repeat chain n times (omit = 1)", value_parser = clap::value_parser!(u8).range(2..))]
+    loops: Option<u8>,
+
     #[arg(short, long, action = clap::ArgAction::Count)]
     verbosity: u8,
 }
@@ -79,10 +82,17 @@ fn main() {
         })
         .into();
 
-    image::RgbImage::from(img.apply_effects(effects))
-        .save(args.out_path)
-        .unwrap_or_else(|e| {
-            eprintln!("Failed to save image: {e}");
-            exit(3)
-        })
+    image::RgbImage::from(
+        img.apply_effects(
+            effects
+                .iter()
+                .cycle()
+                .take(effects.len() * args.loops.unwrap_or(1) as usize),
+        ),
+    )
+    .save(args.out_path)
+    .unwrap_or_else(|e| {
+        eprintln!("Failed to save image: {e}");
+        exit(3)
+    })
 }
