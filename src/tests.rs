@@ -1,4 +1,6 @@
 use super::*;
+use crate::compress::{ImageCompressor, simple_subsample, simple_unsubsample};
+use crate::image_array::{plane2array, plane2img};
 use ndarray::{Array2, array};
 
 fn rgb_fill(height: usize, width: usize, channels: [u8; 3]) -> Array3<u8> {
