@@ -269,3 +269,30 @@ fn parse_chain_propagates_per_effect_errors_unchanged() {
         other => panic!("expected BadArguments, got {other:?}"),
     }
 }
+
+#[test]
+fn parses_pixellate_and_moire() {
+    assert_eq!(parse("pixellate:2,3"), Effect::Pixellate(2, 3));
+    assert_eq!(parse("moire:4,5"), Effect::Moire(4, 5));
+    assert_eq!(parse("pixellate:y=2,x=3"), Effect::Pixellate(2, 3));
+    assert_eq!(parse("moire:x=5,y=4"), Effect::Moire(4, 5));
+}
+
+#[test]
+fn rejects_incomplete_pixellate_and_moire_args() {
+    for input in [
+        "pixellate",
+        "pixellate:2",
+        "pixellate:2,3,4",
+        "moire",
+        "moire:1",
+    ] {
+        assert!(
+            matches!(
+                Effect::from_str(input).unwrap_err(),
+                EffectParserError::BadArguments { .. }
+            ),
+            "{input} should be rejected"
+        );
+    }
+}

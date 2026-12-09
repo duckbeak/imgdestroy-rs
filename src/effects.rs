@@ -20,6 +20,10 @@ pub enum Effect {
     Blowout { luma: u8, chroma: u8 },
     /// expand or contract colour channel by a number of pixels
     ChromaAberrate(AberrationCoords),
+    /// pixelate `fy`x`fx` blocks, nearest-neighbor upscale
+    Pixellate(u32, u32),
+    /// keep each block's top-left sample, nearest-neighbor upscale
+    Moire(u32, u32),
 }
 
 impl Effect {
@@ -32,6 +36,8 @@ impl Effect {
             Effect::RepeatCompress(passes) => img.repeat_compression(*passes),
             Effect::Blowout { luma, chroma } => img.blowout(*luma, *chroma),
             Effect::ChromaAberrate(aberration_coords) => img.chroma_aberrate(*aberration_coords),
+            Effect::Pixellate(y, x) => img.decimate((*y as usize, *x as usize), true),
+            Effect::Moire(y, x) => img.decimate((*y as usize, *x as usize), false),
         }
     }
 }

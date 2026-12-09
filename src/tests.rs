@@ -480,3 +480,124 @@ fn destroy_pipeline_preserves_dimensions_for_odd_sizes() {
         );
     }
 }
+
+#[test]
+fn decimate_preserves_shape_for_odd_sizes_and_factors() {
+    for (h, w) in [(5usize, 6usize), (7, 7), (9, 5)] {
+        for f in [1usize, 2, 3, 4] {
+            for blur in [true, false] {
+                let out: Array3<f32> = ImageArray::from(gradient_u8(h, w))
+                    .decimate((f, f), blur)
+                    .into();
+                assert_eq!(out.shape(), &[h, w, 3], "{h}x{w} f={f} blur={blur}");
+            }
+        }
+    }
+    let out: Array3<f32> = ImageArray::from(gradient_u8(451, 801))
+        .decimate((3, 3), true)
+        .into();
+    assert_eq!(out.shape(), &[451, 801, 3]);
+}
+
+#[test]
+fn decimate_unit_factor_is_bitwise_identity() {
+    let expected = gradient_u8(7, 5).mapv(f32::from);
+    for blur in [true, false] {
+        let out: Array3<f32> = ImageArray::from(gradient_u8(7, 5))
+            .decimate((1, 1), blur)
+            .into();
+        assert_eq!(out, expected, "blur={blur}");
+    }
+}
+
+#[test]
+fn decimate_zero_factor_clamps_to_identity() {
+    // regression: factor 0 used to panic in moire and warn+noop in pixellate
+    let expected = gradient_u8(4, 4).mapv(f32::from);
+    for blur in [true, false] {
+        for f in [(0usize, 0usize), (0, 1), (1, 0)] {
+            let out: Array3<f32> = ImageArray::from(gradient_u8(4, 4)).decimate(f, blur).into();
+            assert_eq!(out, expected, "factor {f:?} blur={blur}");
+        }
+    }
+}
+
+#[test]
+fn decimate_output_stays_in_u8_range() {
+    let out: Array3<f32> = ImageArray::from(gradient_u8(9, 11))
+        .decimate((3, 2), true)
+        .into();
+    assert!(out.iter().all(|&v| (0. ..=255.).contains(&v)));
+}
+
+#[test]
+fn pixellate_block_means_are_exact_on_divisible_dims() {
+    let inpa = gradient_u8(4, 4).mapv(f32::from);
+    let out: Array3<f32> = ImageArray::from(gradient_u8(4, 4))
+        .decimate((2, 2), true)
+        .into();
+    for by in 0..2 {
+        for bx in 0..2 {
+            let mean = inpa
+                .slice(ndarray::s![by * 2..by * 2 + 2, bx * 2..bx * 2 + 2, 0])
+                .sum()
+                / 4.;
+            assert_close(out[[by * 2, bx * 2, 0]], mean, 1e-4);
+        }
+    }
+}
+
+#[test]
+fn pixellate_border_blocks_clamp_at_the_edge() {
+    // regression: 5x6 f=2, bottom-right block is 1x2; its value must be the
+    // edge-clamped mean of rows 4..5 / cols 4..6, not a conv-padding artifact
+    let inpa = gradient_u8(5, 6).mapv(f32::from);
+    let out: Array3<f32> = ImageArray::from(gradient_u8(5, 6))
+        .decimate((2, 2), true)
+        .into();
+    let mean = (inpa[[4, 4, 0]] + inpa[[4, 5, 0]]) / 2.;
+    assert_close(out[[4, 4, 0]], mean, 1e-4);
+    assert_close(out[[4, 5, 0]], mean, 1e-4);
+}
+
+#[test]
+fn moire_decimation_keeps_block_topleft_sample() {
+    let inpa = gradient_u8(6, 6).mapv(f32::from);
+    let out: Array3<f32> = ImageArray::from(gradient_u8(6, 6))
+        .decimate((2, 2), false)
+        .into();
+    for (y, x) in [(0usize, 0usize), (3, 4), (5, 5)] {
+        assert_close(out[[y, x, 0]], inpa[[y / 2 * 2, x / 2 * 2, 0]], 1e-6);
+    }
+}
+
+#[test]
+fn pixellate_and_moire_differ_on_detail() {
+    let pix: Array3<f32> = ImageArray::from(gradient_u8(6, 6))
+        .decimate((2, 2), true)
+        .into();
+    let moi: Array3<f32> = ImageArray::from(gradient_u8(6, 6))
+        .decimate((2, 2), false)
+        .into();
+    assert!(pix.iter().zip(moi.iter()).any(|(a, b)| (a - b).abs() > 0.5));
+}
+
+#[test]
+fn decimate_oversized_factor_does_not_crash() {
+    // regression: u32::MAX factors used to abort on a 64 GiB allocation
+    for blur in [true, false] {
+        let out: Array3<f32> = ImageArray::from(gradient_u8(8, 8))
+            .decimate((u32::MAX as usize, 2), blur)
+            .into();
+        assert_eq!(out.shape(), &[8, 8, 3], "blur={blur}");
+    }
+    // clamped to the dimension: the whole plane becomes one block
+    let out: Array3<f32> = ImageArray::from(rgb_fill(8, 8, [100, 150, 200]))
+        .decimate((u32::MAX as usize, u32::MAX as usize), true)
+        .into();
+    assert_eq!(
+        out[[0, 0, 0]],
+        100.0,
+        "oversized factor on a constant image must collapse to its mean"
+    );
+}

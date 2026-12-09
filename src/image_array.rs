@@ -44,6 +44,32 @@ pub fn plane2img(array: &ArrayView2<u8>) -> Result<image::GrayImage, ImgDestroyE
     }
 }
 
+/// Downsampling + nearest-neighbor upscale.
+///
+/// Downsamples a plane by `factor`, then upscales back to the plane's
+/// original shape, replicating each coarse sample into an f×f block.
+/// With `blur` the downsample is a box filter, without it the top-left
+/// sample of each block is kept.
+///
+/// Factor components must be `>= 1`; [`ImageArray::decimate`] clamps before calling.
+pub fn resample(img: &ArrayView2<f32>, factor: (usize, usize), blur: bool) -> Array2<f32> {
+    let (h, w) = img.dim();
+    let (fy, fx) = factor;
+
+    if blur {
+        let coarse = Array2::from_shape_fn((h.div_ceil(fy), w.div_ceil(fx)), |(by, bx)| {
+            let block = img.slice(s![
+                by * fy..(by * fy + fy).min(h),
+                bx * fx..(bx * fx + fx).min(w)
+            ]);
+            block.sum() / block.len() as f32
+        });
+        Array2::from_shape_fn((h, w), |(y, x)| coarse[[y / fy, x / fx]])
+    } else {
+        Array2::from_shape_fn((h, w), |(y, x)| img[[y / fy * fy, x / fx * fx]])
+    }
+}
+
 /// Offsets and channel picks for [`ImageArray::chroma_aberrate`].
 ///
 /// One channel is shrunk toward the image center and overlaid back
@@ -235,6 +261,23 @@ impl ImageArray {
             .fold(comp, |comp, q| comp.compress(Some(q)))
             .into();
 
+        self
+    }
+
+    /// Pixelation (`blur = true`) or aliasing decimation (`blur = false`) by `factor`.
+    /// Output shape always equals input shape.
+    ///
+    /// Factor components are clamped to `[1, dimension]`
+    pub fn decimate(mut self, factor: (usize, usize), blur: bool) -> Self {
+        let (h, w) = (self.image.dim().0, self.image.dim().1);
+        let factor = (factor.0.clamp(1, h.max(1)), factor.1.clamp(1, w.max(1)));
+        let mat = self
+            .image
+            .axis_iter(Axis(2))
+            .map(|plane| resample(&plane, factor, blur).insert_axis(Axis(2)))
+            .reduce(|acc, plane| ndarray::concatenate![Axis(2), acc, plane])
+            .expect("ImageArray always has 3 channels");
+        self.image = mat;
         self
     }
 }

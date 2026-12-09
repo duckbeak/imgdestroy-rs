@@ -96,6 +96,14 @@ impl ParamSpec {
         }
     }
 
+    const fn u32(key: &'static str) -> Self {
+        Self {
+            key,
+            kind: ValueKind::U32,
+            default: None,
+        }
+    }
+
     const fn u8_opt(key: &'static str, default: u8) -> Self {
         Self {
             key,
@@ -232,6 +240,26 @@ const EFFECT_SPECS: &[EffectSpec] = &[
                 expand_y,
                 expand_channel,
             ))
+        },
+    },
+    EffectSpec {
+        name: "pixellate",
+        params: &[ParamSpec::u32("y"), ParamSpec::u32("x")],
+        build: |values| {
+            let &[ArgValue::U32(y), ArgValue::U32(x)] = values else {
+                unreachable!()
+            };
+            Effect::Pixellate(y, x)
+        },
+    },
+    EffectSpec {
+        name: "moire",
+        params: &[ParamSpec::u32("y"), ParamSpec::u32("x")],
+        build: |values| {
+            let &[ArgValue::U32(y), ArgValue::U32(x)] = values else {
+                unreachable!()
+            };
+            Effect::Moire(y, x)
         },
     },
 ];
