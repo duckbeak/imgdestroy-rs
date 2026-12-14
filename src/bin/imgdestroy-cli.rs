@@ -31,6 +31,9 @@ struct Args {
     #[arg(short, long, help = "repeat chain n times (omit = 1)", value_parser = clap::value_parser!(u8).range(2..))]
     loops: Option<u8>,
 
+    #[arg(long, help = "RNG seed", default_value_t = 0)]
+    seed: u64,
+
     #[arg(short, long, action = clap::ArgAction::Count)]
     verbosity: u8,
 }
@@ -88,6 +91,7 @@ fn main() {
                 .iter()
                 .cycle()
                 .take(effects.len() * args.loops.unwrap_or(1) as usize),
+            args.seed,
         ),
     )
     .save(args.out_path)

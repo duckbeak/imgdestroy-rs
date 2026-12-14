@@ -1,3 +1,5 @@
+use std::ops::AddAssign;
+
 use log::{info, warn};
 use ndarray::{Zip, prelude::*};
 use ndarray_conv::{ConvExt, ConvMode, PaddingMode};
@@ -278,6 +280,25 @@ impl ImageArray {
             .reduce(|acc, plane| ndarray::concatenate![Axis(2), acc, plane])
             .expect("ImageArray always has 3 channels");
         self.image = mat;
+        self
+    }
+
+    pub fn add_noise(mut self, strength: u8, seed: u64, mono: bool) -> Self {
+        if strength == 0 {
+            return self;
+        }
+
+        let span = 2 * u32::from(strength) + 1;
+        let (h, w, c) = self.image.dim();
+        for i in 0..c {
+            let channel = if mono { 0 } else { i };
+            let offsets: Array2<f32> = Array2::from_shape_fn((h, w), |(y, x)| {
+                let r = crate::rng::hash_xy(seed, x as u32, y as u32, channel as u32, 0);
+                (r % u64::from(span)) as f32 - f32::from(strength)
+            });
+            self.image.slice_mut(s![.., .., i]).add_assign(&offsets);
+        }
+
         self
     }
 }

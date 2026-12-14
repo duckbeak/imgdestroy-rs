@@ -3,6 +3,7 @@ use std::borrow::Borrow;
 use log::info;
 
 use crate::image_array::{AberrationCoords, ImageArray};
+use crate::rng::stream_seed;
 
 /// Effects that can be applied to an image
 #[non_exhaustive]
@@ -24,11 +25,17 @@ pub enum Effect {
     Pixellate(u32, u32),
     /// keep each block's top-left sample, nearest-neighbor upscale
     Moire(u32, u32),
+    /// add simple noise to the image
+    Noise {
+        strength: u8,
+        seed: Option<u64>,
+        is_mono: bool,
+    },
 }
 
 impl Effect {
-    pub fn apply(&self, img: ImageArray) -> ImageArray {
-        info!("Applying effect: {self:?}");
+    pub fn apply(&self, img: ImageArray, stream: u64) -> ImageArray {
+        info!("Applying effect: {self:?} (stream: {stream})");
         match self {
             Effect::ReduceColor(factor) => img.reduce_color(*factor),
             Effect::Sharpen => img.sharpen(),
@@ -38,6 +45,11 @@ impl Effect {
             Effect::ChromaAberrate(aberration_coords) => img.chroma_aberrate(*aberration_coords),
             Effect::Pixellate(y, x) => img.decimate((*y as usize, *x as usize), true),
             Effect::Moire(y, x) => img.decimate((*y as usize, *x as usize), false),
+            Effect::Noise {
+                strength,
+                seed,
+                is_mono,
+            } => img.add_noise(*strength, seed.unwrap_or(stream), *is_mono),
         }
     }
 }
@@ -82,13 +94,16 @@ impl std::error::Error for EffectParserError {}
 
 impl ImageArray {
     /// Applies effects to ImageArray from left to right
-    pub fn apply_effects<I>(self, effects: I) -> Self
+    pub fn apply_effects<I>(self, effects: I, seed: u64) -> Self
     where
         I: IntoIterator,
         I::Item: Borrow<Effect>,
     {
         effects
             .into_iter()
-            .fold(self, |acc_img, effect| effect.borrow().apply(acc_img))
+            .enumerate()
+            .fold(self, |acc_img, (i, effect)| {
+                effect.borrow().apply(acc_img, stream_seed(seed, i as u64))
+            })
     }
 }

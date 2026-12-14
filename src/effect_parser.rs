@@ -10,6 +10,8 @@ use crate::{AberrationCoords, Effect, EffectParserError};
 enum ArgValue {
     U8(u8),
     U32(u32),
+    U64(u64),
+    U64Opt(Option<u64>),
     I32(i32),
     Usize(usize),
     Bool(bool),
@@ -20,6 +22,8 @@ impl ArgValue {
         match self {
             Self::U8(_) => ValueKind::U8,
             Self::U32(_) => ValueKind::U32,
+            Self::U64(_) => ValueKind::U64,
+            Self::U64Opt(_) => ValueKind::U64Opt,
             Self::I32(_) => ValueKind::I32,
             Self::Usize(_) => ValueKind::Usize,
             Self::Bool(_) => ValueKind::Bool,
@@ -34,6 +38,8 @@ impl ArgValue {
 enum ValueKind {
     U8,
     U32,
+    U64,
+    U64Opt,
     I32,
     Usize,
     Bool,
@@ -44,6 +50,8 @@ impl ValueKind {
         match self {
             Self::U8 => raw.parse().ok().map(ArgValue::U8),
             Self::U32 => raw.parse().ok().map(ArgValue::U32),
+            Self::U64 => raw.parse().ok().map(ArgValue::U64),
+            Self::U64Opt => raw.parse().ok().map(|v| ArgValue::U64Opt(Some(v))),
             Self::I32 => raw.parse().ok().map(ArgValue::I32),
             Self::Usize => raw.parse().ok().map(ArgValue::Usize),
             Self::Bool => raw.parse().ok().map(ArgValue::Bool),
@@ -54,6 +62,8 @@ impl ValueKind {
         match self {
             Self::U8 => "u8",
             Self::U32 => "u32",
+            Self::U64 => "u64",
+            Self::U64Opt => "u64",
             Self::I32 => "i32",
             Self::Usize => "usize",
             Self::Bool => "bool",
@@ -260,6 +270,33 @@ const EFFECT_SPECS: &[EffectSpec] = &[
                 unreachable!()
             };
             Effect::Moire(y, x)
+        },
+    },
+    EffectSpec {
+        name: "noise",
+        params: &[
+            ParamSpec::u8("strength"),
+            ParamSpec {
+                key: "seed",
+                kind: ValueKind::U64Opt,
+                default: Some(ArgValue::U64Opt(None)),
+            },
+            ParamSpec::optional("mono", ArgValue::Bool(false)),
+        ],
+        build: |values| {
+            let &[
+                ArgValue::U8(strength),
+                ArgValue::U64Opt(seed),
+                ArgValue::Bool(is_mono),
+            ] = values
+            else {
+                unreachable!()
+            };
+            Effect::Noise {
+                strength,
+                seed,
+                is_mono,
+            }
         },
     },
 ];

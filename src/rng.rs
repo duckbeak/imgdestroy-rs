@@ -76,6 +76,10 @@ pub fn hash_xy(seed: u64, x: u32, y: u32, channel: u32, salt: u64) -> u64 {
     mix64(k)
 }
 
+pub fn stream_seed(master: u64, index: u64) -> u64 {
+    mix64(mix64(master) ^ index)
+}
+
 #[test]
 fn matches_c_reference_output() {
     let mut rng = Pcg32::new(42, 54);

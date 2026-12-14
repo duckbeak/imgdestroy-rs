@@ -601,3 +601,29 @@ fn decimate_oversized_factor_does_not_crash() {
         "oversized factor on a constant image must collapse to its mean"
     );
 }
+
+#[test]
+fn noise_streams_differ_per_chain_position() {
+    let a = ImageArray::new(8, 8).add_noise(30, 123, false);
+    let b = ImageArray::new(8, 8).add_noise(30, 456, false);
+    assert_ne!(a, b, "different seeds must produce different noise");
+
+    let chained = ImageArray::new(8, 8).apply_effects(parse_chain("noise:30;noise:30").unwrap(), 7);
+    let single = ImageArray::new(8, 8).apply_effects(parse_chain("noise:30").unwrap(), 7);
+    assert_ne!(
+        chained, single,
+        "repeated noise must draw from independent streams"
+    );
+}
+
+#[test]
+fn noise_seed_override_pins_output() {
+    let under_seven =
+        ImageArray::new(8, 8).apply_effects(parse_chain("noise:strength=30,seed=42").unwrap(), 7);
+    let under_ninety_nine =
+        ImageArray::new(8, 8).apply_effects(parse_chain("noise:strength=30,seed=42").unwrap(), 99);
+    assert_eq!(
+        under_seven, under_ninety_nine,
+        "an explicit seed must ignore the master seed"
+    );
+}
