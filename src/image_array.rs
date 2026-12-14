@@ -285,18 +285,26 @@ impl ImageArray {
 
     /// Add simple noise to the image.
     ///
-    /// Mono `false` adds colourful static, `true` monocolour grain
-    pub fn add_noise(mut self, strength: u8, seed: u64, mono: bool) -> Self {
+    /// Mono `false` adds colourful static, `true` monocolour grain.
+    /// Block controls grain block size, minimum 1 = noise for each pixel
+    pub fn add_noise(mut self, strength: u8, seed: u64, mono: bool, block: u32) -> Self {
         if strength == 0 {
             return self;
         }
+        let block = block.max(1) as usize;
 
         let span = 2 * u32::from(strength) + 1;
         let (h, w, c) = self.image.dim();
         for i in 0..c {
             let channel = if mono { 0 } else { i };
             let offsets: Array2<f32> = Array2::from_shape_fn((h, w), |(y, x)| {
-                let r = rng::hash_xy(seed, x as u32, y as u32, channel as u32, 0);
+                let r = rng::hash_xy(
+                    seed,
+                    (x / block) as u32,
+                    (y / block) as u32,
+                    channel as u32,
+                    0,
+                );
                 (r % u64::from(span)) as f32 - f32::from(strength)
             });
             self.image.slice_mut(s![.., .., i]).add_assign(&offsets);

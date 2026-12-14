@@ -285,6 +285,7 @@ const EFFECT_SPECS: &[EffectSpec] = &[
         params: &[
             ParamSpec::u8("strength"),
             ParamSpec::optional("mono", ArgValue::Bool(false)),
+            ParamSpec::u32_opt("block", 1),
             ParamSpec {
                 key: "seed",
                 kind: ValueKind::U64Opt,
@@ -295,6 +296,7 @@ const EFFECT_SPECS: &[EffectSpec] = &[
             let &[
                 ArgValue::U8(strength),
                 ArgValue::Bool(is_mono),
+                ArgValue::U32(block),
                 ArgValue::U64Opt(seed),
             ] = values
             else {
@@ -304,6 +306,7 @@ const EFFECT_SPECS: &[EffectSpec] = &[
                 strength,
                 seed,
                 is_mono,
+                block,
             }
         },
     },

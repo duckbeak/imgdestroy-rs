@@ -604,8 +604,8 @@ fn decimate_oversized_factor_does_not_crash() {
 
 #[test]
 fn noise_streams_differ_per_chain_position() {
-    let a = ImageArray::new(8, 8).add_noise(30, 123, false);
-    let b = ImageArray::new(8, 8).add_noise(30, 456, false);
+    let a = ImageArray::new(8, 8).add_noise(30, 123, false, 1);
+    let b = ImageArray::new(8, 8).add_noise(30, 456, false, 1);
     assert_ne!(a, b, "different seeds must produce different noise");
 
     let chained = ImageArray::new(8, 8).apply_effects(parse_chain("noise:30;noise:30").unwrap(), 7);
@@ -626,6 +626,83 @@ fn noise_seed_override_pins_output() {
         under_seven, under_ninety_nine,
         "an explicit seed must ignore the master seed"
     );
+}
+
+#[test]
+fn noise_blocksize_zero_clamps() {
+    let zero_bs =
+        ImageArray::new(8, 8).apply_effects(parse_chain("noise:strength=30,block=0").unwrap(), 42);
+    let one_bs =
+        ImageArray::new(8, 8).apply_effects(parse_chain("noise:strength=30,block=1").unwrap(), 42);
+    assert_eq!(zero_bs, one_bs, "block size 0 must clamp to 1");
+}
+
+#[test]
+fn noise_default_blocksize_equal_one() {
+    let default_bs =
+        ImageArray::new(8, 8).apply_effects(parse_chain("noise:strength=30").unwrap(), 42);
+    let explicit_bs =
+        ImageArray::new(8, 8).apply_effects(parse_chain("noise:strength=30,block=1").unwrap(), 42);
+    assert_eq!(
+        default_bs, explicit_bs,
+        "unspecified block size result must equal block size 1"
+    );
+}
+
+#[test]
+fn noise_block_shares_one_offset_within_blocks() {
+    let strength = 30u8;
+    let span = 2 * u32::from(strength) + 1;
+    let out: Array3<f32> = ImageArray::from(rgb_fill(8, 8, [128, 128, 128]))
+        .add_noise(strength, 42, false, 2)
+        .into();
+    for c in 0..3 {
+        for by in 0..4usize {
+            for bx in 0..4usize {
+                let expected = 128.0
+                    + (rng::hash_xy(42, bx as u32, by as u32, c as u32, 0) % u64::from(span))
+                        as f32
+                    - f32::from(strength);
+                for (y, x) in [
+                    (by * 2, bx * 2),
+                    (by * 2, bx * 2 + 1),
+                    (by * 2 + 1, bx * 2),
+                    (by * 2 + 1, bx * 2 + 1),
+                ] {
+                    assert_close(out[[y, x, c]], expected, 1e-4);
+                }
+            }
+        }
+    }
+    let block_offsets: Vec<f32> = (0..4usize)
+        .flat_map(|by| (0..4usize).map(move |bx| (by, bx)))
+        .map(|(by, bx)| {
+            (rng::hash_xy(42, bx as u32, by as u32, 0, 0) % u64::from(span)) as f32
+                - f32::from(strength)
+        })
+        .collect();
+    assert!(
+        block_offsets.iter().any(|o| *o != block_offsets[0]),
+        "block grain must vary between blocks"
+    );
+}
+
+#[test]
+fn noise_oversized_block_shifts_whole_frame() {
+    let strength = 30u8;
+    let span = 2 * u32::from(strength) + 1;
+    let out: Array3<f32> = ImageArray::from(rgb_fill(8, 8, [128, 128, 128]))
+        .add_noise(strength, 42, false, 99)
+        .into();
+    for c in 0..3 {
+        let expected = 128.0 + (rng::hash_xy(42, 0, 0, c as u32, 0) % u64::from(span)) as f32
+            - f32::from(strength);
+        for y in 0..8 {
+            for x in 0..8 {
+                assert_close(out[[y, x, c]], expected, 1e-4);
+            }
+        }
+    }
 }
 
 #[test]
