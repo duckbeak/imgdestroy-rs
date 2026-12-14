@@ -1,15 +1,18 @@
 //! RNG primitives: PCG32-XSH-RR, SplitMix64
 
+#[allow(unused)]
 const PCG32_MULT: u64 = 6364136223846793005;
 const MIX_CONSTANTS: (u64, u64, u64) = (0x9E3779B97F4A7C15, 0xBF58476D1CE4E5B9, 0x94D049BB133111EB);
 const HASH_CONSTANTS: (u64, u64) = (0x9E3779B97F4A7C15, 0xC2B2AE3D27D4EB4F);
 
+#[allow(unused)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Pcg32 {
     state: u64,
     increment: u64,
 }
 
+#[allow(unused)]
 impl Pcg32 {
     pub fn new(seed: u64, stream: u64) -> Self {
         let mut rng = Pcg32 {

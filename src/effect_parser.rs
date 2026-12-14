@@ -13,6 +13,8 @@ enum ArgValue {
     U64(u64),
     U64Opt(Option<u64>),
     I32(i32),
+    F32(f32),
+    F64(f64),
     Usize(usize),
     Bool(bool),
 }
@@ -25,6 +27,8 @@ impl ArgValue {
             Self::U64(_) => ValueKind::U64,
             Self::U64Opt(_) => ValueKind::U64Opt,
             Self::I32(_) => ValueKind::I32,
+            Self::F32(_) => ValueKind::F32,
+            Self::F64(_) => ValueKind::F64,
             Self::Usize(_) => ValueKind::Usize,
             Self::Bool(_) => ValueKind::Bool,
         }
@@ -41,6 +45,8 @@ enum ValueKind {
     U64,
     U64Opt,
     I32,
+    F32,
+    F64,
     Usize,
     Bool,
 }
@@ -53,6 +59,8 @@ impl ValueKind {
             Self::U64 => raw.parse().ok().map(ArgValue::U64),
             Self::U64Opt => raw.parse().ok().map(|v| ArgValue::U64Opt(Some(v))),
             Self::I32 => raw.parse().ok().map(ArgValue::I32),
+            Self::F32 => raw.parse().ok().map(ArgValue::F32),
+            Self::F64 => raw.parse().ok().map(ArgValue::F64),
             Self::Usize => raw.parse().ok().map(ArgValue::Usize),
             Self::Bool => raw.parse().ok().map(ArgValue::Bool),
         }
@@ -65,6 +73,8 @@ impl ValueKind {
             Self::U64 => "u64",
             Self::U64Opt => "u64",
             Self::I32 => "i32",
+            Self::F32 => "f32",
+            Self::F64 => "f64",
             Self::Usize => "usize",
             Self::Bool => "bool",
         }
@@ -80,7 +90,6 @@ struct ParamSpec {
 }
 
 impl ParamSpec {
-    #[allow(dead_code)] // convenience
     const fn required(key: &'static str, kind: ValueKind) -> Self {
         Self {
             key,
@@ -89,7 +98,6 @@ impl ParamSpec {
         }
     }
 
-    #[allow(dead_code)] // convenience
     const fn optional(key: &'static str, default: ArgValue) -> Self {
         Self {
             key,
@@ -276,18 +284,18 @@ const EFFECT_SPECS: &[EffectSpec] = &[
         name: "noise",
         params: &[
             ParamSpec::u8("strength"),
+            ParamSpec::optional("mono", ArgValue::Bool(false)),
             ParamSpec {
                 key: "seed",
                 kind: ValueKind::U64Opt,
                 default: Some(ArgValue::U64Opt(None)),
             },
-            ParamSpec::optional("mono", ArgValue::Bool(false)),
         ],
         build: |values| {
             let &[
                 ArgValue::U8(strength),
-                ArgValue::U64Opt(seed),
                 ArgValue::Bool(is_mono),
+                ArgValue::U64Opt(seed),
             ] = values
             else {
                 unreachable!()
@@ -296,6 +304,33 @@ const EFFECT_SPECS: &[EffectSpec] = &[
                 strength,
                 seed,
                 is_mono,
+            }
+        },
+    },
+    EffectSpec {
+        name: "pixelmask",
+        params: &[
+            ParamSpec::required("p", ValueKind::F32),
+            ParamSpec::optional("black", ArgValue::Bool(false)),
+            ParamSpec {
+                key: "seed",
+                kind: ValueKind::U64Opt,
+                default: Some(ArgValue::U64Opt(None)),
+            },
+        ],
+        build: |values| {
+            let &[
+                ArgValue::F32(p),
+                ArgValue::Bool(mask_black),
+                ArgValue::U64Opt(seed),
+            ] = values
+            else {
+                unreachable!()
+            };
+            Effect::PixelMask {
+                probability: p,
+                seed,
+                mask_black,
             }
         },
     },

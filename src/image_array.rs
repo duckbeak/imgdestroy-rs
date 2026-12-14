@@ -4,7 +4,7 @@ use log::{info, warn};
 use ndarray::{Zip, prelude::*};
 use ndarray_conv::{ConvExt, ConvMode, PaddingMode};
 
-use crate::{compress::ImageCompressor, rgb2yuv, yuv2rgb};
+use crate::{compress::ImageCompressor, rgb2yuv, rng, yuv2rgb};
 
 #[derive(Debug)]
 pub enum ImgDestroyError {
@@ -283,6 +283,9 @@ impl ImageArray {
         self
     }
 
+    /// Add simple noise to the image.
+    ///
+    /// Mono `false` adds colourful static, `true` monocolour grain
     pub fn add_noise(mut self, strength: u8, seed: u64, mono: bool) -> Self {
         if strength == 0 {
             return self;
@@ -293,12 +296,39 @@ impl ImageArray {
         for i in 0..c {
             let channel = if mono { 0 } else { i };
             let offsets: Array2<f32> = Array2::from_shape_fn((h, w), |(y, x)| {
-                let r = crate::rng::hash_xy(seed, x as u32, y as u32, channel as u32, 0);
+                let r = rng::hash_xy(seed, x as u32, y as u32, channel as u32, 0);
                 (r % u64::from(span)) as f32 - f32::from(strength)
             });
             self.image.slice_mut(s![.., .., i]).add_assign(&offsets);
         }
 
+        self
+    }
+
+    /// Sets random pixels to black or white.
+    ///
+    /// Each pixel is masked independently with probability `p`; the mask
+    /// `mask_low` selects the fill value: `false` for white (255), `true` for black (0).
+    pub fn mask_pixels(mut self, p: f32, seed: u64, mask_low: bool) -> Self {
+        if p == 0.0 {
+            return self;
+        }
+
+        let threshold = (p * 2.0f32.powi(64)) as u64;
+        let (h, w, c) = self.image.dim();
+        let mask_val = if mask_low { 0.0 } else { 255.0 };
+        let mask: Array2<bool> = Array2::from_shape_fn((h, w), |(y, x)| {
+            rng::hash_xy(seed, x as u32, y as u32, 0, 1) < threshold
+        });
+        for i in 0..c {
+            Zip::from(self.image.slice_mut(s![.., .., i]))
+                .and(&mask)
+                .for_each(|v, m| {
+                    if *m {
+                        *v = mask_val;
+                    }
+                });
+        }
         self
     }
 }

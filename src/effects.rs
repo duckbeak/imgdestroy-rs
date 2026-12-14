@@ -31,6 +31,11 @@ pub enum Effect {
         seed: Option<u64>,
         is_mono: bool,
     },
+    PixelMask {
+        probability: f32,
+        seed: Option<u64>,
+        mask_black: bool,
+    },
 }
 
 impl Effect {
@@ -50,6 +55,11 @@ impl Effect {
                 seed,
                 is_mono,
             } => img.add_noise(*strength, seed.unwrap_or(stream), *is_mono),
+            Effect::PixelMask {
+                probability,
+                seed,
+                mask_black,
+            } => img.mask_pixels(*probability, seed.unwrap_or(stream), *mask_black),
         }
     }
 }

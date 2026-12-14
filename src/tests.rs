@@ -627,3 +627,68 @@ fn noise_seed_override_pins_output() {
         "an explicit seed must ignore the master seed"
     );
 }
+
+#[test]
+fn pixelmask_master_seed_changes_mask() {
+    let a = ImageArray::new(16, 16).apply_effects(parse_chain("pixelmask:0.5").unwrap(), 1);
+    let b = ImageArray::new(16, 16).apply_effects(parse_chain("pixelmask:0.5").unwrap(), 2);
+    assert_ne!(a, b, "different master seeds must change the mask");
+}
+
+#[test]
+fn pixelmask_seed_override_pins_output() {
+    let a =
+        ImageArray::new(16, 16).apply_effects(parse_chain("pixelmask:p=0.5,seed=42").unwrap(), 1);
+    let b =
+        ImageArray::new(16, 16).apply_effects(parse_chain("pixelmask:p=0.5,seed=42").unwrap(), 2);
+    assert_eq!(a, b, "an explicit seed must ignore the master seed");
+}
+
+#[test]
+fn pixelmask_nonpositive_probability_is_identity() {
+    let img = ImageArray::from(gradient_u8(4, 4));
+    for p in ["0", "0.0", "-1", "nan"] {
+        assert_eq!(
+            ImageArray::from(gradient_u8(4, 4))
+                .apply_effects(parse_chain(&format!("pixelmask:{p}")).unwrap(), 5),
+            img,
+            "p={p} must not change the image"
+        );
+    }
+}
+
+#[test]
+fn pixelmask_replaces_destroyed_pixels_exactly() {
+    let base = ImageArray::from(gradient_u8(8, 8));
+    let base_arr: Array3<f32> = base.clone().into();
+    let out: Array3<f32> = base
+        .apply_effects(parse_chain("pixelmask:p=0.5,black=true").unwrap(), 3)
+        .into();
+    for (orig, masked) in base_arr.iter().zip(out.iter()) {
+        assert!(
+            *masked == *orig || *masked == 0.0,
+            "unexpected value {} (original {})",
+            *masked,
+            *orig
+        );
+    }
+}
+
+#[test]
+fn pixelmask_hit_rate_tracks_probability() {
+    let base = ImageArray::from(gradient_u8(64, 64));
+    let base_arr: Array3<f32> = base.clone().into();
+    let out: Array3<f32> = base
+        .apply_effects(parse_chain("pixelmask:p=0.25,black=true").unwrap(), 9)
+        .into();
+    let hits = base_arr
+        .iter()
+        .zip(out.iter())
+        .filter(|(a, b)| a != b)
+        .count();
+    let rate = hits as f32 / base_arr.len() as f32;
+    assert!(
+        (rate - 0.25).abs() < 0.03,
+        "hit rate {rate} deviates from p=0.25"
+    );
+}
