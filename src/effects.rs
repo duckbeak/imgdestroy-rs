@@ -37,6 +37,14 @@ pub enum Effect {
         seed: Option<u64>,
         mask_black: bool,
     },
+    /// destroy smooth noise-driven regions below a field level
+    SmoothMask {
+        level: f32,
+        seed: Option<u64>,
+        cell: u32,
+        octaves: u8,
+        mask_black: bool,
+    },
 }
 
 impl Effect {
@@ -62,6 +70,13 @@ impl Effect {
                 seed,
                 mask_black,
             } => img.mask_pixels(*probability, seed.unwrap_or(stream), *mask_black),
+            Effect::SmoothMask {
+                level,
+                seed,
+                cell,
+                octaves,
+                mask_black,
+            } => img.mask_regions(*level, seed.unwrap_or(stream), *cell, *octaves, *mask_black),
         }
     }
 }

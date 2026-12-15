@@ -296,3 +296,56 @@ fn rejects_incomplete_pixellate_and_moire_args() {
         );
     }
 }
+
+#[test]
+fn parses_smoothmask_positional_and_keyed() {
+    assert_eq!(
+        parse("smoothmask:0.5"),
+        Effect::SmoothMask {
+            level: 0.5,
+            seed: None,
+            cell: 8,
+            octaves: 1,
+            mask_black: false
+        }
+    );
+    // pins the positional order: level, cell, octaves, black, seed
+    assert_eq!(
+        parse("smoothmask:0.5,4,2,true,5"),
+        Effect::SmoothMask {
+            level: 0.5,
+            seed: Some(5),
+            cell: 4,
+            octaves: 2,
+            mask_black: true
+        }
+    );
+    assert_eq!(
+        parse("smoothmask:level=0.5,cell=2,octaves=3,black=true,seed=7"),
+        Effect::SmoothMask {
+            level: 0.5,
+            seed: Some(7),
+            cell: 2,
+            octaves: 3,
+            mask_black: true
+        }
+    );
+}
+
+#[test]
+fn rejects_incomplete_or_invalid_smoothmask_args() {
+    for input in [
+        "smoothmask:",
+        "smoothmask:cell=8",
+        "smoothmask:abc",
+        "smoothmask:0.5,wrong=8",
+    ] {
+        assert!(
+            matches!(
+                Effect::from_str(input).unwrap_err(),
+                EffectParserError::BadArguments { .. }
+            ),
+            "{input:?} should be a BadArguments error"
+        );
+    }
+}

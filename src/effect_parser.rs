@@ -337,6 +337,39 @@ const EFFECT_SPECS: &[EffectSpec] = &[
             }
         },
     },
+    EffectSpec {
+        name: "smoothmask",
+        params: &[
+            ParamSpec::required("level", ValueKind::F32),
+            ParamSpec::u32_opt("cell", 8),
+            ParamSpec::u8_opt("octaves", 1),
+            ParamSpec::optional("black", ArgValue::Bool(false)),
+            ParamSpec {
+                key: "seed",
+                kind: ValueKind::U64Opt,
+                default: Some(ArgValue::U64Opt(None)),
+            },
+        ],
+        build: |values| {
+            let &[
+                ArgValue::F32(level),
+                ArgValue::U32(cell),
+                ArgValue::U8(octaves),
+                ArgValue::Bool(mask_black),
+                ArgValue::U64Opt(seed),
+            ] = values
+            else {
+                unreachable!()
+            };
+            Effect::SmoothMask {
+                level,
+                seed,
+                cell,
+                octaves,
+                mask_black,
+            }
+        },
+    },
 ];
 
 /// Parsed argument token: bare positional raw string or a `key=value` pair
