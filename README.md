@@ -59,6 +59,9 @@ Chains must not contain empty segments.
 | `pixellate` | `y=<u32>,x=<u32>` | Pixelate `y`×`x` blocks; factors are clamped to the image dimensions |
 | `moire` | `y=<u32>,x=<u32>` | Like `pixellate` but keeps each block's top-left sample instead of averaging the block, so details aliases |
 | `chroma_aberrate` | `[compress_x=<u32>,compress_y=<u32>,compress_channel=<usize>, expand_x=<u32>,expand_y=<u32>,expand_channel=<usize>]` (all default 0) | Simulate lens chromatic aberration: shrink one channel toward the center (`compress_*`) and enlarge another (`expand_*`); channels are 0 red, 1 green, 2 blue |
+| `noise` | `strength=<u8>,[mono=<bool>,block=<u32>,seed=<u64>]` | Add noise to the image, with a fairly arbitrary strength value. Mono = grey grain, not mono = colourful static, each of size `block` |
+| `pixelmask` | `p=<f32>,[black=<bool>,seed=<u64>]` | With probability p, turn random pixels white or black |
+| `smoothmask` | `level=<f32>,[cell=<u32>,octaves=<u8>,black=<bool>,seed=<u64>]` | Like `pixelmask`, but with smooth blobby regions. `cell` determines region size, `octaves` fractional border detail. `level` is not quite a probability, but should be in [0,1] |
 
 Blowout amounts work like strengths: 0 leaves the image alone, larger
 values push the image harder toward blown highlights and saturated colors.
