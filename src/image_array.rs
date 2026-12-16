@@ -4,7 +4,7 @@ use log::{info, warn};
 use ndarray::{Zip, prelude::*};
 use ndarray_conv::{ConvExt, ConvMode, PaddingMode};
 
-use crate::{compress::ImageCompressor, rgb2yuv, rng, yuv2rgb};
+use crate::{compress::ImageCompressor, noise::smooth_noise_field, rgb2yuv, rng, yuv2rgb};
 
 #[derive(Debug)]
 pub enum ImgDestroyError {
@@ -376,55 +376,6 @@ impl ImageArray {
         }
         self
     }
-}
-
-/// Quintic fade `6t⁵ − 15t⁴ + 10t³`
-fn fade(t: f32) -> f32 {
-    let t3 = t * t * t;
-    t3 * (6.0 * t * t - 15.0 * t + 10.0)
-}
-
-/// Grid-cached multi-octave value noise, normalized to [0, 1).
-///
-/// Each octave halves its weight and doubles the lattice cell size
-/// (saturating, so oversized `cell` values cannot overflow).
-/// lattice corners are hashed once per octave.
-fn smooth_noise_field(seed: u64, (h, w): (usize, usize), cell: u32, octaves: u8) -> Array2<f32> {
-    let cell = cell.max(1) as usize;
-    let octaves = octaves.clamp(1, 8) as usize;
-    let cells: Vec<usize> = (0..octaves).map(|o| cell.saturating_mul(1 << o)).collect();
-    let grids: Vec<Array2<f32>> = cells
-        .iter()
-        .enumerate()
-        .map(|(o, &cell_o)| {
-            let (gh, gw) = (h.div_ceil(cell_o) + 1, w.div_ceil(cell_o) + 1);
-            Array2::from_shape_fn((gh, gw), |(iy, ix)| {
-                (rng::hash_xy(seed, ix as u32, iy as u32, 0, 2 + o as u64) >> 40) as f32
-                    * 2f32.powi(-24)
-            })
-        })
-        .collect();
-
-    Array2::from_shape_fn((h, w), |(y, x)| {
-        let mut field = 0.0;
-        let mut norm = 0.0;
-        for (o, (&cell_o, corners)) in cells.iter().zip(&grids).enumerate() {
-            let weight = 0.5f32.powi(o as i32);
-            let inv_cell = 1.0 / cell_o as f32;
-
-            let ix = x / cell_o;
-            let iy = y / cell_o;
-            let sx = fade((x % cell_o) as f32 * inv_cell);
-            let sy = fade((y % cell_o) as f32 * inv_cell);
-            let top = corners[[iy, ix]] + (corners[[iy, ix + 1]] - corners[[iy, ix]]) * sx;
-            let bottom =
-                corners[[iy + 1, ix]] + (corners[[iy + 1, ix + 1]] - corners[[iy + 1, ix]]) * sx;
-
-            field += (top + (bottom - top) * sy) * weight;
-            norm += weight;
-        }
-        field / norm
-    })
 }
 
 impl From<Array3<u8>> for ImageArray {

@@ -5,6 +5,7 @@ mod compress;
 mod effect_parser;
 mod effects;
 mod image_array;
+mod noise;
 mod rng;
 
 #[cfg(test)]
