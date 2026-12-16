@@ -12,7 +12,6 @@ use ndarray::Array2;
 use crate::rng;
 
 /// White noise field, normalised to [0, 1)
-#[allow(unused)]
 pub fn white_noise_field(
     seed: u64,
     (h, w): (usize, usize),

@@ -4,7 +4,7 @@ use log::{info, warn};
 use ndarray::{Zip, prelude::*};
 use ndarray_conv::{ConvExt, ConvMode, PaddingMode};
 
-use crate::{compress::ImageCompressor, noise::smooth_noise_field, rgb2yuv, rng, yuv2rgb};
+use crate::{compress::ImageCompressor, noise, rgb2yuv, rng, yuv2rgb};
 
 #[derive(Debug)]
 pub enum ImgDestroyError {
@@ -293,19 +293,15 @@ impl ImageArray {
         }
         let block = block.max(1) as usize;
 
-        let span = 2 * u32::from(strength) + 1;
+        let span = f64::from(2 * u32::from(strength) + 1);
         let (h, w, c) = self.image.dim();
+        let (gh, gw) = (h.div_ceil(block), w.div_ceil(block));
+
         for i in 0..c {
-            let channel = if mono { 0 } else { i };
+            let channel = if mono { None } else { Some(i as u32) };
+            let noise = noise::white_noise_field(seed, (gh, gw), 0, channel).mapv(f64::from);
             let offsets: Array2<f32> = Array2::from_shape_fn((h, w), |(y, x)| {
-                let r = rng::hash_xy(
-                    seed,
-                    (x / block) as u32,
-                    (y / block) as u32,
-                    channel as u32,
-                    0,
-                );
-                (r % u64::from(span)) as f32 - f32::from(strength)
+                (noise[[y / block, x / block]] * span).floor() as f32 - f32::from(strength)
             });
             self.image.slice_mut(s![.., .., i]).add_assign(&offsets);
         }
@@ -363,7 +359,7 @@ impl ImageArray {
         }
         let (h, w, c) = self.image.dim();
         let mask: Array2<bool> =
-            smooth_noise_field(seed, (h, w), cell, octaves).mapv(|v| v < level);
+            noise::smooth_noise_field(seed, (h, w), cell, octaves).mapv(|v| v < level);
         let mask_val = if mask_low { 0.0 } else { 255.0 };
         for i in 0..c {
             Zip::from(self.image.slice_mut(s![.., .., i]))

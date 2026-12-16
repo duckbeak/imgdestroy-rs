@@ -60,9 +60,9 @@ fn noise_block_shares_one_offset_within_blocks() {
     for c in 0..3 {
         for by in 0..4usize {
             for bx in 0..4usize {
-                let expected = 128.0
-                    + (rng::hash_xy(42, bx as u32, by as u32, c as u32, 0) % u64::from(span))
-                        as f32
+                let unit = (rng::hash_xy(42, bx as u32, by as u32, c as u32, 0) >> 40) as f32
+                    * 2f32.powi(-24);
+                let expected = 128.0 + (f64::from(unit) * f64::from(span)).floor() as f32
                     - f32::from(strength);
                 for (y, x) in [
                     (by * 2, bx * 2),
@@ -78,8 +78,8 @@ fn noise_block_shares_one_offset_within_blocks() {
     let block_offsets: Vec<f32> = (0..4usize)
         .flat_map(|by| (0..4usize).map(move |bx| (by, bx)))
         .map(|(by, bx)| {
-            (rng::hash_xy(42, bx as u32, by as u32, 0, 0) % u64::from(span)) as f32
-                - f32::from(strength)
+            let unit = (rng::hash_xy(42, bx as u32, by as u32, 0, 0) >> 40) as f32 * 2f32.powi(-24);
+            (f64::from(unit) * f64::from(span)).floor() as f32 - f32::from(strength)
         })
         .collect();
     assert!(
@@ -96,8 +96,9 @@ fn noise_oversized_block_shifts_whole_frame() {
         .add_noise(strength, 42, false, 99)
         .into();
     for c in 0..3 {
-        let expected = 128.0 + (rng::hash_xy(42, 0, 0, c as u32, 0) % u64::from(span)) as f32
-            - f32::from(strength);
+        let unit = (rng::hash_xy(42, 0, 0, c as u32, 0) >> 40) as f32 * 2f32.powi(-24);
+        let expected =
+            128.0 + (f64::from(unit) * f64::from(span)).floor() as f32 - f32::from(strength);
         for y in 0..8 {
             for x in 0..8 {
                 assert_close(out[[y, x, c]], expected, 1e-4);
