@@ -1,6 +1,7 @@
 use super::*;
 
 mod lossy;
+mod noise;
 mod pixels;
 mod rng_effects;
 
