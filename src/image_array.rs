@@ -309,6 +309,37 @@ impl ImageArray {
         self
     }
 
+    /// Add noise to each scanline of an image (optionally only uv channels)
+    pub fn add_scanline_noise(
+        mut self,
+        strength: u8,
+        seed: u64,
+        uv_only: bool,
+        scanline_size: u32,
+    ) -> Self {
+        if strength == 0 {
+            return self;
+        }
+        let scanline_size = scanline_size.max(1) as usize;
+
+        let (h, w) = (self.image.dim().0, self.image.dim().1);
+        let gh = h.div_ceil(scanline_size);
+
+        let mut yuv = rgb2yuv(&self.get_u8());
+        let channels = if uv_only { 1..3 } else { 0..3 };
+
+        for c in channels {
+            let noise = noise::scanline_noise_field(seed, (gh, w), 10, Some(c));
+            let offsets: Array2<f32> = Array2::from_shape_fn((h, w), |(y, x)| {
+                noise[[y / scanline_size, x]] * f32::from(strength)
+            });
+            yuv.slice_mut(s![.., .., c as usize]).add_assign(&offsets);
+        }
+        self.image = yuv2rgb(&yuv);
+
+        self
+    }
+
     /// Sets random pixels to black or white.
     ///
     /// Each pixel is masked independently with probability `p`; the mask

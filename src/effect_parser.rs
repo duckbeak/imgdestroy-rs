@@ -311,6 +311,36 @@ const EFFECT_SPECS: &[EffectSpec] = &[
         },
     },
     EffectSpec {
+        name: "scanline_noise",
+        params: &[
+            ParamSpec::u8("strength"),
+            ParamSpec::optional("color_only", ArgValue::Bool(false)),
+            ParamSpec::u32_opt("linesize", 1),
+            ParamSpec {
+                key: "seed",
+                kind: ValueKind::U64Opt,
+                default: Some(ArgValue::U64Opt(None)),
+            },
+        ],
+        build: |values| {
+            let &[
+                ArgValue::U8(strength),
+                ArgValue::Bool(color_only),
+                ArgValue::U32(linesize),
+                ArgValue::U64Opt(seed),
+            ] = values
+            else {
+                unreachable!()
+            };
+            Effect::ScanlineNoise {
+                strength,
+                seed,
+                color_only,
+                linesize,
+            }
+        },
+    },
+    EffectSpec {
         name: "pixelmask",
         params: &[
             ParamSpec::required("p", ValueKind::F32),

@@ -113,3 +113,15 @@ pub fn gauss_field(
         )
     })
 }
+
+// Per-scanline white noise
+#[allow(unused)]
+pub fn scanline_noise_field(
+    seed: u64,
+    (h, w): (usize, usize),
+    salt: u64,
+    channel: Option<u32>,
+) -> Array2<f32> {
+    let noise = gauss_field(seed, (h, 1), salt, channel);
+    Array2::from_shape_fn((h, w), |(iy, _)| noise[[iy, 0]])
+}

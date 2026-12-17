@@ -32,6 +32,13 @@ pub enum Effect {
         is_mono: bool,
         block: u32,
     },
+    /// add noise to image per scanline
+    ScanlineNoise {
+        strength: u8,
+        seed: Option<u64>,
+        color_only: bool,
+        linesize: u32,
+    },
     PixelMask {
         probability: f32,
         seed: Option<u64>,
@@ -65,6 +72,12 @@ impl Effect {
                 is_mono,
                 block,
             } => img.add_noise(*strength, seed.unwrap_or(stream), *is_mono, *block),
+            Effect::ScanlineNoise {
+                strength,
+                seed,
+                color_only,
+                linesize,
+            } => img.add_scanline_noise(*strength, seed.unwrap_or(stream), *color_only, *linesize),
             Effect::PixelMask {
                 probability,
                 seed,
